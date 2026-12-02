@@ -30,8 +30,13 @@ RUN if [ -f /app/requirements.txt ]; then \
       pip install --no-cache-dir -r /app/requirements.txt; \
     fi
 
-# then copy the rest of the application
-COPY upstream/app/ /app/
+# Copy only the application payload, including in local test builds.
+COPY upstream/app/VERSION /app/VERSION
+COPY upstream/app/backend /app/backend
+COPY upstream/app/frontend /app/frontend
+COPY upstream/app/assets /app/assets
+COPY upstream/app/defaults /app/defaults
+COPY upstream/app/entrypoint.sh /app/entrypoint.sh
 COPY assets/docker_entrypoint.sh /usr/local/bin/docker_entrypoint.sh
 COPY assets/start.sh /usr/local/bin/start.sh
 

@@ -12,7 +12,7 @@
 
 ## Before you start
 
-BOLT12 offers require onion-message support on your LND node. BOLT12 Pay requires **LND 0.21.6-beta:3 or newer**, which advertises onion messages natively and shares the credentials this package needs, so there is nothing to configure on LND.
+For LND or Dual, use **LND 0.21.6-beta:3 or newer**, which enables onion messages and shares credentials with StartOS dependents. For Phoenixd only, have a reachable Phoenixd server and its API password.
 
 ### Requirements for BOLT12 offers
 
@@ -23,10 +23,11 @@ Creating BOLT12 offers also requires:
 
 ## Getting set up
 
-1. Install and fully sync **LND** (0.21.6-beta:3 or newer).
-2. Install **BOLT12 Pay**, then run **Create UI Password** from the Actions tab and save the password it shows. BOLT12 Pay does not start until you have.
-3. Start BOLT12 Pay. It connects to LND automatically over the internal network using the credentials LND shares with it, mounted read-only — no macaroon copying required.
-4. Open the **Web UI** interface, sign in with that password, and finish the setup wizard. You can leave its password fields empty to keep the password you have.
+1. Install **BOLT12 Pay**, then run **Create UI Password** from the Actions tab and save the password it shows.
+2. Start BOLT12 Pay, open the **Web UI**, and choose **LND + LNDK**, **Phoenixd only**, or **Dual** in Setup.
+3. For LND or Dual, install and unlock LND, then confirm **Add LND**. StartOS restarts BOLT12 Pay to grant access. Open Setup again and confirm **Add LND** to verify the node and finish the connection.
+
+**Deactivate** stops LND use and LNDK. **Resume** verifies the original node. **Remove** removes the integration and triggers a restart to revoke the mount. Saved wallet ownership, history and public address bindings are preserved.
 
 If you lose the password, run **Reset UI Password** for a new one. Existing browser sessions are signed out. Sign in with the new password and unlock NWC again if you need to manage connections.
 
@@ -84,4 +85,4 @@ The Web UI is the application itself — create offers, generate payment pages, 
 
 Public Alias pages do not create BOLT11 invoices when someone opens or refreshes them. A visitor can generate one optional fallback invoice only if an older wallet needs it.
 
-If you enable Nostr Zap notifications, BOLT12 Pay encrypts the Notification nsec and private app signer. Your LND node unlocks them automatically after every StartOS, LND, or application restart; no extra password or manual unlock is required.
+If you enable Nostr Zap notifications, BOLT12 Pay encrypts the notification nsec and private app signer. Fresh installations use a local application key. Existing LND-encrypted installations keep their keys and migrate to local encryption during verified LND deactivation or removal.

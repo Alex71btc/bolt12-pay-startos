@@ -9,7 +9,7 @@
 > upstream documentation is accurate and fully applicable — see the
 > Documentation section of `instructions.md` for links.
 
-[BOLT12 Pay](https://github.com/Alex71btc/lndk-pay) is a web front end for creating and paying BOLT12 offers through LND, with LNURL and Lightning Address support. This package builds it together with the LNDK runtime it needs, wires it to the LND on the same server, and adds one thing upstream cannot know: which of the server's addresses is the public one.
+[BOLT12 Pay](https://github.com/Alex71btc/lndk-pay) supports LND with LNDK, Phoenixd, or both. This package manages optional access to the LND node on the same server and lets the operator set the public URL.
 
 - **Upstream repo:** <https://github.com/Alex71btc/lndk-pay>
 - **Wrapper repo:** <https://github.com/Start9-Community/bolt12-pay-startos>
@@ -48,7 +48,7 @@ One image, built here from the vendored upstream app plus the LNDK runtime it de
 | ---------------- | ---------------------------------------- |
 | `bolt12-pay-sub` | The only daemon — the one to `attach` to |
 
-**Two processes run in that one container.** The web app serves the interface, and a background `lndk` process — the thing that actually speaks BOLT12 — runs beside it and serves gRPC on container loopback for the app to use. `start.sh` starts both and waits for LND to become reachable before starting LNDK, so a BOLT12 Pay that comes up before LND is not broken, only waiting.
+The web app serves the interface in every mode. It starts the bundled LNDK process on loopback only while the LND integration is active and the node can be verified.
 
 ## Volume and Data Layout
 
@@ -58,7 +58,7 @@ Two volumes, and only one of them is mounted into the container.
 | ------------------- | ----------- | --------------------------------------------------------------------------------------- |
 | `main`              | `/data`     | App configuration, secrets, and LNDK's data                                             |
 | `startos`           | not mounted | Package state — the chosen primary URL, whether the package has created the UI password |
-| LND's `public` (ro) | `/mnt/lnd`  | Only LND's `admin/` tier: its TLS certificate and admin macaroon                        |
+| LND's `public` (ro) | `/mnt/lnd`  | Optional access to LND's `admin/` tier: TLS certificate and admin macaroon              |
 
 The split matters: `startos` holds a value the _package_ owns and the application must never see directly, so it is deliberately kept out of the container. What reaches the app is the derived environment, not the file.
 
@@ -69,7 +69,7 @@ Two models.
 | File                   | Format | Modelled                                         | Written by                                        |
 | ---------------------- | ------ | ------------------------------------------------ | ------------------------------------------------- |
 | `store.json`           | JSON   | Yes — `FileHelper.json`                          | Set Primary URL, Create UI Password, init         |
-| `config.json` (`main`) | JSON   | Only `ui_password_hash` — the rest is upstream's | The application; the package writes the hash only |
+| `config.json` (`main`) | JSON   | UI password hash and LND access state | The application and StartOS initialization |
 
 ### `config.json`
 
@@ -87,15 +87,13 @@ Everything else the application configures, it configures itself, inside the web
 
 ## Dependencies
 
-One, and it is required.
+LND is an optional dependency enabled by the LND access state in the app config.
 
 | Dependency | Required | Health checks required | Mounted                                           | Why                               |
 | ---------- | -------- | ---------------------- | ------------------------------------------------- | --------------------------------- |
-| LND        | Yes      | `lnd`                  | `public` (`admin/` tier), read-only at `/mnt/lnd` | Creating and paying BOLT12 offers |
+| LND        | Optional | `lnd`                  | `public` (`admin/` tier), read-only at `/mnt/lnd` | Creating and paying BOLT12 offers |
 
-The package reaches **both** of LND's interfaces over the internal bridge — REST and gRPC — and injects the resolved addresses into `start.sh`. The mounted certificate validates both legs, because it is a full chain ending in the server's root CA, which also signed what the REST proxy presents.
-
-**LND binds neither until its wallet has been unlocked at least once.** Until then each address resolves to nothing and the package **omits the variable** rather than writing a placeholder; `start.sh` blocks on its own wait for the certificate and macaroon, the health check stays red, and `main` heals onto the real addresses with a single restart once LND binds.
+When access is requested, the package resolves LND REST and gRPC over the internal bridge. It mounts the credential tier once both addresses are available. Until then the web interface and any Phoenixd connection are available. Remove revokes the package dependency and rebuilds the container without the LND mount.
 
 **BOLT12 needs onion messages on LND**, which LND advertises natively from 0.21 onward. The dependency range admits only such versions, so the package configures nothing on LND.
 
@@ -125,9 +123,7 @@ Private payment comments are optional and disabled in the Companion by default. 
 
 ## Installation and First-Run Flow
 
-**A critical task asks for Create UI Password**, and the service does not start until it has run. The action shows the admin password once; the web interface asks for it, and upstream's setup wizard then covers the rest of setup — its own password field is optional and replaces this password if filled in. After that the service waits for LND and serves its interface.
-
-**LND must be installed and unlocked** before BOLT12 Pay is useful; installed first or second does not matter, since the package heals onto LND's addresses when they appear.
+Run **Create UI Password**, start the service and choose a mode in the web interface. Fresh installs start without LND access. Updates and restores continue to use the saved backend state, with legacy StartOS installs retaining their LND integration.
 
 LNURL and Lightning Address are **opt-in**: the package does not force a primary URL at install, because a server with no public address has no honest value to choose. Set one when — and if — the user wants to receive payments at an address.
 
@@ -215,7 +211,7 @@ volumes:
   startos: not mounted into the container # holds store.json
 file_models:
   - store.json # on the startos volume: primaryUrl, uiPasswordSet
-  - config.json # upstream's, on main; only ui_password_hash is written
+  - config.json # on main, including the backed-up backend lifecycle state
 startos_managed_env_vars:
   - LND_REST_URL # resolved from lnd; omitted until lnd binds
   - LND_GRPC_ADDRESS # resolved from lnd; omitted until lnd binds
@@ -224,7 +220,7 @@ startos_managed_env_vars:
   - PUBLIC_LNURL_ADDRESS
   - PUBLIC_BIP353_ADDRESS
 dependencies:
-  - lnd # required, kind: running, read-only mount of its public admin/ tier at /mnt/lnd
+  - lnd # optional, kind: running, read-only public admin tier at /mnt/lnd when requested
 interfaces:
   ui: { type: ui, port: 8081 }
 actions:
