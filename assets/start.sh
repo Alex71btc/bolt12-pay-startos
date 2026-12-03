@@ -9,8 +9,10 @@ export SECRETS_JSON_PATH=/data/config/secrets.json
 export PYTHONPATH=/app
 export BOLT12_PAY_LND_ACCESS_MANAGED=true
 
+# The app owns /data/lndk even after StartOS removes the LND mount.
+export BOLT12_PAY_MANAGE_LNDK=true
+
 if [ -n "${LND_REST_URL:-}" ] && [ -n "${LND_GRPC_ADDRESS:-}" ]; then
-  export BOLT12_PAY_MANAGE_LNDK=true
   export LND_TLS_CERT_PATH=/mnt/lnd/tls.cert
   export LND_MACAROON_PATH=/mnt/lnd/admin.macaroon
   export LND_REST_INSECURE=true
