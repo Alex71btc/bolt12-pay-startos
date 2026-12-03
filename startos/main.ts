@@ -1,6 +1,11 @@
+import { ExtendedVersion, VersionRange } from '@start9labs/start-sdk'
+import { lndVersionRange } from './dependencies'
 import { sdk } from './sdk'
 import { primaryUrl } from './primaryUrl'
 import { lndBridgeEnv, lnurlEnv, uiPort } from './utils'
+import { lndAccessRequested } from './fileModels/config.json'
+
+const compatibleLnd = VersionRange.parse(lndVersionRange)
 
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info('Starting BOLT12 Pay!')
@@ -11,26 +16,43 @@ export const main = sdk.setupMain(async ({ effects }) => {
 
   // LND's `lnd.startos` DNS name is gone in 2.0; resolve its REST + gRPC over
   // the LXC bridge and hand them to start.sh. Re-runs main if either moves.
-  const lndEnv = await lndBridgeEnv(effects)
+  const requested = await lndAccessRequested.const(effects)
+  // Earlier LND versions have a public volume without its admin tier.
+  const hasCredentialTier =
+    requested &&
+    (await sdk
+      .getServiceManifest(effects, 'lnd', (m) =>
+        Boolean(
+          m &&
+          m.volumes.includes('public') &&
+          compatibleLnd.satisfiedBy(ExtendedVersion.parse(m.version)),
+        ),
+      )
+      .const())
+  const addresses = hasCredentialTier ? await lndBridgeEnv(effects) : {}
+  const ready = Boolean(addresses.LND_REST_URL && addresses.LND_GRPC_ADDRESS)
+  const lndEnv = ready ? addresses : {}
+  const mainMount = sdk.Mounts.of().mountVolume({
+    volumeId: 'main',
+    subpath: null,
+    mountpoint: '/data',
+    readonly: false,
+  })
+  const mounts = ready
+    ? mainMount.mountDependency({
+        dependencyId: 'lnd',
+        volumeId: 'public',
+        subpath: 'admin',
+        mountpoint: '/mnt/lnd',
+        readonly: true,
+      })
+    : mainMount
 
   return sdk.Daemons.of(effects).addDaemon('primary', {
     subcontainer: sdk.SubContainer.of(
       effects,
       { imageId: 'main' },
-      sdk.Mounts.of()
-        .mountVolume({
-          volumeId: 'main',
-          subpath: null,
-          mountpoint: '/data',
-          readonly: false,
-        })
-        .mountDependency({
-          dependencyId: 'lnd',
-          volumeId: 'public',
-          subpath: 'admin',
-          mountpoint: '/mnt/lnd',
-          readonly: true,
-        }),
+      mounts,
       'bolt12-pay-sub',
     ),
     exec: {
