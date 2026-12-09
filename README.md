@@ -73,7 +73,7 @@ Two models.
 
 ### `config.json`
 
-The application's own configuration at `/data/config.json`. The package touches one key, `ui_password_hash`: upstream's format, the unsalted SHA-256 hex of the admin password. **The package keeps a hash there at all times**, because upstream lets whoever reaches the web interface first set the admin password while none is stored. Init writes the hash of a random, discarded value when there is none — which no one can sign in with — and **Create UI Password** replaces it with the hash of a password it shows the user. A hash already present when the package first runs (a password set through the setup wizard) is left alone. Upstream checks this same hash for the web sign-in and for unlocking NWC; the package never sets upstream's `PAY_UI_PASSWORD` environment variable, which only the sign-in would honour.
+The application's own configuration at `/data/config.json`. StartOS initializes the backend state on a new install and creates or resets `ui_password_hash` through a temporary subcontainer running `/app/startos_config.py`. The helper requires the v0.4.3 upstream transaction and Argon2id functions. It uses the same stable `.config.json.lock` inode and atomic JSON replacement as the application, preserving unrelated fields. Never delete the lock file or write this file with `FileHelper.merge`. Init installs an Argon2id hash of an undisclosed random password if no credential exists, with a pending marker so a backup of that state still requires password creation. Existing hashes are preserved (including legacy SHA-256, migrated by the app on login). The reset stores a fresh Argon2id hash, removes the pending marker and returns the password only via the masked StartOS action result. The package does not set `PAY_UI_PASSWORD`.
 
 ### `store.json`
 
@@ -109,6 +109,23 @@ Bound on the `main` MultiHost over HTTP and not masked. Once a primary URL is ch
 
 **Which address this is reached at is not cosmetic here.** LNURL and Lightning Address require a _publicly resolvable_ host, because the sender's wallet — not the user's browser — has to fetch the well-known endpoint. A Tor or `.local` address works fine for the operator and cannot be used by anyone paying them. That is what [Set Primary URL](#actions) exists to settle, and why it only offers non-local addresses.
 
+### BIP353 DNSSEC resolution
+
+Outgoing BIP353 payments use local DNSSEC validation. On StartOS, DNS
+queries for this validator are transported through authenticated DNS over
+TLS (DoT), using Cloudflare's resolver by default. This accommodates
+StartOS networking restrictions without delegating DNSSEC validation
+to the remote resolver.
+
+The resolver can observe queried DNS names. TLS certificate validation
+is mandatory and there is no plaintext DNS fallback for this transport.
+
+Advanced deployment settings are available through environment variables;
+the current StartOS package does not expose a resolver selector in its UI.
+
+See the upstream documentation for the unsigned-domain compatibility
+option and its security limitations.
+
 ## Android Companion Notifications
 
 BOLT12 Pay can send optional end-to-end encrypted incoming-payment notifications to its signed Android Companion. The feature uses the existing Web UI interface and adds no StartOS interface, port, daemon or dependency. No Google or Firebase service is embedded.
@@ -136,7 +153,7 @@ Two actions.
 Generates the admin password for the web interface, writes its hash to `config.json`, and shows the password. Named **Create UI Password** until it has run once, **Reset UI Password** after.
 
 - **When to run it:** on install (the critical task), and whenever the password is lost.
-- **What it changes:** `ui_password_hash` in `config.json` and `uiPasswordSet` in `store.json`. The application reads the hash on every check. Existing browser sessions and NWC admin unlocks are revoked on their next request without a restart.
+- **What it changes:** `ui_password_hash` in `config.json` and `uiPasswordSet` in `store.json`. The application reads the hash on every check. Existing browser sessions and NWC admin unlocks are revoked on their next request without a restart. Existing NWC connections and paired devices are not removed. The action can be retried if the configuration is busy or its result was not received.
 - **Cost:** immediate; runs whether or not the service is running.
 - **Repeat safety:** each run replaces the password — including one set in the web interface — so it asks for confirmation once a password exists.
 - **Output:** the password, masked and copyable.

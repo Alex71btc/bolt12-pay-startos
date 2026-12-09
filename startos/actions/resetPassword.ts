@@ -1,8 +1,7 @@
 import { utils } from '@start9labs/start-sdk'
-import { configJson } from '../fileModels/config.json'
+import { runConfigWriter } from '../configWriter'
 import { storeJson } from '../fileModels/store.json'
 import { sdk } from '../sdk'
-import { hashUiPassword } from '../utils'
 
 export const resetPassword = sdk.Action.withoutInput(
   'reset-password',
@@ -15,7 +14,7 @@ export const resetPassword = sdk.Action.withoutInput(
         ? 'Generate a new admin password for the BOLT12 Pay web interface'
         : 'Generate the admin password for the BOLT12 Pay web interface',
       warning: isSet
-        ? 'Replaces the current BOLT12 Pay admin password, including one set in the web interface.'
+        ? 'Replaces the current admin password and signs out browser sessions and NWC admin unlocks. Existing NWC connections and paired devices are not removed.'
         : null,
       allowedStatuses: 'any',
       group: null,
@@ -28,9 +27,7 @@ export const resetPassword = sdk.Action.withoutInput(
       charset: 'a-z,A-Z,0-9',
       len: 32,
     })
-    await configJson.merge(effects, {
-      ui_password_hash: hashUiPassword(password),
-    })
+    await runConfigWriter(effects, 'reset', password)
     await storeJson.merge(effects, { uiPasswordSet: true })
 
     return {

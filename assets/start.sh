@@ -9,6 +9,15 @@ export SECRETS_JSON_PATH=/data/config/secrets.json
 export PYTHONPATH=/app
 export BOLT12_PAY_LND_ACCESS_MANAGED=true
 
+# StartOS does not pass DNSSEC proofs through its system resolver and blocks
+# direct recursive DNS. Use authenticated DoT with local DNSSEC validation.
+# Deployments may override the transport and both endpoint settings together.
+export BOLT12_PAY_DNSSEC_TRANSPORT="${BOLT12_PAY_DNSSEC_TRANSPORT:-dot}"
+if [ -z "${BOLT12_PAY_DNSSEC_DOT_ADDRESS+x}" ] && [ -z "${BOLT12_PAY_DNSSEC_DOT_HOSTNAME+x}" ]; then
+  export BOLT12_PAY_DNSSEC_DOT_ADDRESS=1.1.1.1
+  export BOLT12_PAY_DNSSEC_DOT_HOSTNAME=cloudflare-dns.com
+fi
+
 # The app owns /data/lndk even after StartOS removes the LND mount.
 export BOLT12_PAY_MANAGE_LNDK=true
 
