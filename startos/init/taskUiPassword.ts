@@ -1,22 +1,20 @@
 import { resetPassword } from '../actions/resetPassword'
-import { runConfigWriter } from '../configWriter'
-import { storeJson } from '../fileModels/store.json'
+import { uiPasswordConfigured } from '../fileModels/config.json'
+import { manifest } from '../manifest'
 import { sdk } from '../sdk'
+import { runConfigWriter } from '../utils'
+
+// The web interface must not be exported without a credential hash.
+export const initializeUiPassword = sdk.setupOnInit(async (effects) => {
+  await runConfigWriter(effects, { command: 'ensure' })
+})
 
 export const taskUiPassword = sdk.setupOnInit(async (effects) => {
-  const isSet = await storeJson.read((s) => s.uiPasswordSet).const(effects)
-  // Check and seed under the application's cross-process configuration lock.
-  const status = await runConfigWriter(effects, 'ensure')
-  if (status !== 'existing' && status !== 'pending') {
-    throw new Error('Unexpected BOLT12 Pay password initialization status')
-  }
-  if (status === 'existing' && isSet !== false) {
-    // An existing real password survives missing package state on restores.
-    if (!isSet) await storeJson.merge(effects, { uiPasswordSet: true })
+  if (await uiPasswordConfigured.const(effects)) {
+    await sdk.action.clearTask(effects, `${manifest.id}:${resetPassword.id}`)
     return
   }
 
-  await storeJson.merge(effects, { uiPasswordSet: false })
   await sdk.action.createOwnTask(effects, resetPassword, 'critical', {
     reason: 'Create the admin password for the BOLT12 Pay web interface',
   })

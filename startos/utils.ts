@@ -70,3 +70,33 @@ export function lnurlEnv(
     PUBLIC_BIP353_ADDRESS: `bolt12@${host}`,
   }
 }
+
+type ConfigOperation =
+  | { command: 'ensure' | 'mark-legacy-pending' }
+  | { command: 'reset'; password: string }
+
+export async function runConfigWriter(
+  effects: T.Effects,
+  operation: ConfigOperation,
+): Promise<void> {
+  const mounts = sdk.Mounts.of().mountVolume({
+    volumeId: 'main',
+    subpath: null,
+    mountpoint: '/data',
+    readonly: false,
+  })
+  try {
+    await sdk.SubContainer.withTemp(
+      effects,
+      { imageId: 'main' },
+      mounts,
+      'bolt12-pay-config-writer',
+      (sub) =>
+        sub.execFail(['python', '/app/startos_config.py', operation.command], {
+          input: operation.command === 'reset' ? operation.password : undefined,
+        }),
+    )
+  } catch {
+    throw new Error('BOLT12 Pay configuration operation failed. Please retry.')
+  }
+}

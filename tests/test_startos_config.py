@@ -27,56 +27,60 @@ class ConfigWriterTests(unittest.TestCase):
     def seed(self, value):
         self.path.write_text(json.dumps(value))
 
-    def command(self, operation, password=None):
+    def command(self, operation):
         env = dict(os.environ, APP_CONFIG_PATH=str(self.path))
-        env.pop("BOLT12_PAY_STARTOS_RESET_PASSWORD", None)
-        if password is not None:
-            env["BOLT12_PAY_STARTOS_RESET_PASSWORD"] = password
         return [sys.executable, *([] if not sys.flags.no_site else ["-S"]), writer.__file__, operation], env
 
     def cli(self, operation, password=None):
-        cmd, env = self.command(operation, password)
-        return subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=10)
+        cmd, env = self.command(operation)
+        return subprocess.run(cmd, input=password, env=env, capture_output=True, text=True, timeout=10)
 
-    def test_seed_only_when_missing(self):
-        writer.seed_backend()
-        first = self.raw()
-        self.assertEqual(first["lightning_backend"]["lnd"]["access_requested"], False)
-        self.assertEqual(first["address_privacy"], config.NEW_ADDRESS_PRIVACY)
-        self.assertTrue(first["address_privacy"]["show_standard_receiving_qr"])
-        self.assertFalse(first["address_privacy"]["public_listing"])
-        self.assertFalse(first["address_privacy"]["lnurl_wildcard"])
-        self.seed({**first, "custom": {"keep": True}})
-        before = self.path.read_bytes()
-        writer.seed_backend()
-        self.assertEqual(self.path.read_bytes(), before)
+    def test_missing_config_seeds_backend_and_locks_ui(self):
+        writer.ensure_locked_password()
+        raw = self.raw()
+        self.assertIs(raw["lightning_backend"]["lnd"]["access_requested"], False)
+        self.assertTrue(raw["address_privacy"]["show_standard_receiving_qr"])
+        self.assertFalse(raw["address_privacy"]["public_listing"])
+        self.assertFalse(raw["address_privacy"]["lnurl_wildcard"])
+        self.assertTrue(raw[writer.PENDING])
+        self.assertTrue(ui_password.is_argon_hash(raw["ui_password_hash"]))
 
-    def test_password_first_initialization_preserves_existing_privacy(self):
-        self.assertTrue(writer.ensure_locked_password())
-        self.assertTrue(self.raw()["address_privacy"]["show_standard_receiving_qr"])
+    def test_password_initialization_preserves_existing_privacy(self):
         self.seed({"address_privacy": {"show_standard_receiving_qr": False}})
-        self.assertTrue(writer.ensure_locked_password())
+        writer.ensure_locked_password()
         self.assertFalse(self.raw()["address_privacy"]["show_standard_receiving_qr"])
+        self.assertTrue(self.raw()[writer.PENDING])
 
-    def test_initial_lock_is_stable_and_pending_survives_restore(self):
-        writer.seed_backend()
-        self.assertTrue(writer.ensure_locked_password())
+    def test_bootstrap_is_idempotent_and_pending_survives_restore(self):
+        writer.ensure_locked_password()
         first = self.raw()
-        self.assertTrue(first[writer.PENDING])
-        self.assertTrue(ui_password.is_argon_hash(first["ui_password_hash"]))
-        self.assertTrue(writer.ensure_locked_password())
+        self.path.unlink()
+        self.seed(first)
+        writer.ensure_locked_password()
+        self.assertTrue(self.raw()[writer.PENDING])
         self.assertEqual(self.raw(), first)
-        writer.reset_password(PASSWORD)
-        self.assertFalse(writer.ensure_locked_password())
-        self.assertNotIn(writer.PENDING, self.raw())
-        self.assertEqual(first["lightning_backend"], self.raw()["lightning_backend"])
 
     def test_existing_legacy_and_argon_hashes_unchanged(self):
         for encoded in (config.hash_ui_password(PASSWORD), ui_password.create_ui_password_hash(PASSWORD)):
             self.seed({"ui_password_hash": encoded, "custom": {"keep": True}})
             before = self.path.read_bytes()
-            self.assertFalse(writer.ensure_locked_password())
+            writer.ensure_locked_password()
             self.assertEqual(self.path.read_bytes(), before)
+
+    def test_legacy_pending_migration_preserves_hash_and_never_marks_a_reset(self):
+        legacy = config.hash_ui_password("legacy-placeholder")
+        self.seed({"ui_password_hash": legacy, "custom": {"keep": True}})
+        result = self.cli("mark-legacy-pending")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        writer.ensure_locked_password()
+        self.assertEqual(self.raw(), {
+            "ui_password_hash": legacy, "custom": {"keep": True}, writer.PENDING: True,
+        })
+        writer.reset_password(PASSWORD)
+        before = self.path.read_bytes()
+        writer.mark_legacy_pending()
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertNotIn(writer.PENDING, self.raw())
 
     def test_reset_preserves_raw_config_and_rotates_binding(self):
         original = {"ui_password_hash": config.hash_ui_password("old"), "custom": {"keep": True},
@@ -96,14 +100,14 @@ class ConfigWriterTests(unittest.TestCase):
 
     def test_external_reset_and_application_writer_share_lock(self):
         self.seed({"ui_password_hash": config.hash_ui_password("old"), "custom": 0})
-        cmd, env = self.command("reset", PASSWORD)
+        cmd, env = self.command("reset")
         with config.config_write_transaction():
-            process = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE,
-                                       stderr=subprocess.PIPE, text=True)
+            process = subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             # If the helper ignores the lock, it can finish before the app writer.
             try:
                 with self.assertRaises(subprocess.TimeoutExpired):
-                    process.communicate(timeout=0.5)
+                    process.communicate(PASSWORD, timeout=0.5)
                 current = self.raw()
                 current["custom"] = {"concurrent": True}
                 config._atomic_write_config(self.path, current)
@@ -159,13 +163,13 @@ class ConfigWriterTests(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), before)
         self.assertEqual(list(self.path.parent.glob(".config-*")), [])
 
-    def test_cli_status_and_secret_free_output(self):
+    def test_cli_secret_free_output(self):
         result = self.cli("ensure")
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, "pending"))
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
         result = self.cli("reset", PASSWORD)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
-        result = self.cli("ensure")
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, "existing"))
+        writer.ensure_locked_password()
+        self.assertNotIn(writer.PENDING, self.raw())
 
 
 if __name__ == "__main__":

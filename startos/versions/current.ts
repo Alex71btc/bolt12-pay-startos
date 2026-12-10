@@ -1,4 +1,6 @@
 import { VersionInfo, IMPOSSIBLE } from '@start9labs/start-sdk'
+import { storeJson } from '../fileModels/store.json'
+import { runConfigWriter } from '../utils'
 
 export const current = VersionInfo.of({
   version: '0.4.3:0',
@@ -16,7 +18,14 @@ export const current = VersionInfo.of({
   },
 
   migrations: {
-    up: async () => {},
+    up: async ({ effects }) => {
+      const legacyPasswordSet = await storeJson
+        .read((store) => store.uiPasswordSet)
+        .once()
+      if (legacyPasswordSet === false) {
+        await runConfigWriter(effects, { command: 'mark-legacy-pending' })
+      }
+    },
     down: IMPOSSIBLE,
   },
 })

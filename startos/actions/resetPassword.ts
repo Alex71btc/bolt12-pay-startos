@@ -1,13 +1,13 @@
 import { utils } from '@start9labs/start-sdk'
-import { runConfigWriter } from '../configWriter'
-import { storeJson } from '../fileModels/store.json'
+import { uiPasswordConfigured } from '../fileModels/config.json'
 import { sdk } from '../sdk'
+import { runConfigWriter } from '../utils'
 
 export const resetPassword = sdk.Action.withoutInput(
   'reset-password',
 
   async ({ effects }) => {
-    const isSet = await storeJson.read((s) => s.uiPasswordSet).const(effects)
+    const isSet = await uiPasswordConfigured.const(effects)
     return {
       name: isSet ? 'Reset UI Password' : 'Create UI Password',
       description: isSet
@@ -27,8 +27,7 @@ export const resetPassword = sdk.Action.withoutInput(
       charset: 'a-z,A-Z,0-9',
       len: 32,
     })
-    await runConfigWriter(effects, 'reset', password)
-    await storeJson.merge(effects, { uiPasswordSet: true })
+    await runConfigWriter(effects, { command: 'reset', password })
 
     return {
       version: '1',
