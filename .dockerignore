@@ -16,3 +16,5 @@ upstream/app/secrets
 upstream/app/**/__pycache__
 upstream/app/**/*.bak*
 upstream/app/**/*.before*
+
+.startos
