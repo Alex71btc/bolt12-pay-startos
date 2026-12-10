@@ -1,9 +1,10 @@
 import { FileHelper, z } from '@start9labs/start-sdk'
 import { sdk } from '../sdk'
 
-// Preserve upstream settings and credentials when writing the initial config.
+// Read-only model. All package writes use the upstream transaction helper.
 const shape = z.looseObject({
   ui_password_hash: z.string().optional().catch(undefined),
+  startos_ui_password_pending: z.literal(true).optional().catch(undefined),
   lightning_backend: z
     .looseObject({
       lifecycle_version: z.literal(1).optional(),
@@ -18,9 +19,15 @@ const shape = z.looseObject({
     .optional(),
 })
 
-export const configJson = FileHelper.json(
+const configJson = FileHelper.json(
   { base: sdk.volumes.main, subpath: '/config.json' },
   shape,
+)
+
+export const uiPasswordConfigured = configJson.read(
+  (config) =>
+    Boolean(config.ui_password_hash?.trim()) &&
+    !config.startos_ui_password_pending,
 )
 
 export const lndAccessRequested = configJson.read((config) => {

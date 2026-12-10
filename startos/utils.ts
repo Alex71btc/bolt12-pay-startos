@@ -1,5 +1,4 @@
 import { T } from '@start9labs/start-sdk'
-import { createHash, randomBytes } from 'crypto'
 import {
   controlHostId,
   gRPCHostId,
@@ -72,8 +71,32 @@ export function lnurlEnv(
   }
 }
 
-// Upstream's stored format (app.py _hash_password): unsalted SHA-256 hex of the password.
-export const hashUiPassword = (password: string | Buffer) =>
-  createHash('sha256').update(password).digest('hex')
+type ConfigOperation =
+  | { command: 'ensure' | 'mark-legacy-pending' }
+  | { command: 'reset'; password: string }
 
-export const lockedUiPassword = () => hashUiPassword(randomBytes(32))
+export async function runConfigWriter(
+  effects: T.Effects,
+  operation: ConfigOperation,
+): Promise<void> {
+  const mounts = sdk.Mounts.of().mountVolume({
+    volumeId: 'main',
+    subpath: null,
+    mountpoint: '/data',
+    readonly: false,
+  })
+  try {
+    await sdk.SubContainer.withTemp(
+      effects,
+      { imageId: 'main' },
+      mounts,
+      'bolt12-pay-config-writer',
+      (sub) =>
+        sub.execFail(['python', '/app/startos_config.py', operation.command], {
+          input: operation.command === 'reset' ? operation.password : undefined,
+        }),
+    )
+  } catch {
+    throw new Error('BOLT12 Pay configuration operation failed. Please retry.')
+  }
+}

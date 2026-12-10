@@ -57,7 +57,7 @@ Two volumes, and only one of them is mounted into the container.
 | Volume              | Mount Point | Purpose                                                                                 |
 | ------------------- | ----------- | --------------------------------------------------------------------------------------- |
 | `main`              | `/data`     | App configuration, secrets, and LNDK's data                                             |
-| `startos`           | not mounted | Package state — the chosen primary URL, whether the package has created the UI password |
+| `startos`           | not mounted | Package state — the chosen primary URL                                                |
 | LND's `public` (ro) | `/mnt/lnd`  | Optional access to LND's `admin/` tier: TLS certificate and admin macaroon              |
 
 The split matters: `startos` holds a value the _package_ owns and the application must never see directly, so it is deliberately kept out of the container. What reaches the app is the derived environment, not the file.
@@ -68,16 +68,20 @@ Two models.
 
 | File                   | Format | Modelled                                         | Written by                                        |
 | ---------------------- | ------ | ------------------------------------------------ | ------------------------------------------------- |
-| `store.json`           | JSON   | Yes — `FileHelper.json`                          | Set Primary URL, Create UI Password, init         |
-| `config.json` (`main`) | JSON   | UI password hash and LND access state | The application and StartOS initialization |
+| `store.json`           | JSON   | Primary URL                                        | Set Primary URL                                  |
+| `config.json` (`main`) | JSON   | UI password hash, pending marker, LND access state | The application, StartOS init and password reset |
 
 ### `config.json`
 
-The application's own configuration at `/data/config.json`. The package touches one key, `ui_password_hash`: upstream's format, the unsalted SHA-256 hex of the admin password. **The package keeps a hash there at all times**, because upstream lets whoever reaches the web interface first set the admin password while none is stored. Init writes the hash of a random, discarded value when there is none — which no one can sign in with — and **Create UI Password** replaces it with the hash of a password it shows the user. A hash already present when the package first runs (a password set through the setup wizard) is left alone. Upstream checks this same hash for the web sign-in and for unlocking NWC; the package never sets upstream's `PAY_UI_PASSWORD` environment variable, which only the sign-in would honour.
+The application's own configuration at `/data/config.json`. StartOS uses upstream's backend initializer when the config is missing. It creates or resets `ui_password_hash` through a temporary subcontainer running `/app/startos_config.py`, using upstream's stable `.config.json.lock` inode and atomic JSON replacement. Never delete the lock file or write this file with `FileHelper.merge`.
+
+Before exporting the interface, init installs a hash of an undisclosed random password if no credential exists. The hash and its `startos_ui_password_pending` marker are backed up together. The package uses this file to decide whether to prompt for password creation and whether to ask for confirmation before replacing a password. Upgrading an install still awaiting its first password transfers the legacy flag into the config. Existing hashes are preserved, including legacy SHA-256 hashes that the app migrates on login.
+
+Reset replaces the hash with a fresh Argon2id hash and clears the pending marker in the same write. StartOS passes the password to the helper on stdin and returns it only via the masked action result. The package does not set `PAY_UI_PASSWORD`.
 
 ### `store.json`
 
-It records `uiPasswordSet` — whether a real password is in place, which names the action Create or Reset and decides the task — and `primaryUrl` — one of this service's own non-local addresses, chosen by the user. `main` reads it reactively through the primary-URL helper's `bestUsable`, so setting it restarts the service with the new value. If the chosen hostname moves to another port, `bestUsable` follows it; if the hostname is no longer one of the interface's addresses, it yields nothing and the four variables below are omitted.
+It records `primaryUrl` — one of this service's own non-local addresses, chosen by the user. `main` reads it reactively through the primary-URL helper's `bestUsable`, so setting it restarts the service with the new value. If the chosen hostname moves to another port, `bestUsable` follows it; if the hostname is no longer one of the interface's addresses, it yields nothing and the four variables below are omitted.
 
 **What the package derives from it is four environment variables**, not one: the LNURL base URL, its bare domain, and the LNURL and BIP353 addresses built from that domain. They are **defaults** — the application's own admin settings still override them — so a value set in-app and a value set here can disagree, and the in-app one wins.
 
@@ -109,6 +113,23 @@ Bound on the `main` MultiHost over HTTP and not masked. Once a primary URL is ch
 
 **Which address this is reached at is not cosmetic here.** LNURL and Lightning Address require a _publicly resolvable_ host, because the sender's wallet — not the user's browser — has to fetch the well-known endpoint. A Tor or `.local` address works fine for the operator and cannot be used by anyone paying them. That is what [Set Primary URL](#actions) exists to settle, and why it only offers non-local addresses.
 
+### BIP353 DNSSEC resolution
+
+Outgoing BIP353 payments use local DNSSEC validation. On StartOS, DNS
+queries for this validator are transported through authenticated DNS over
+TLS (DoT), using Cloudflare's resolver by default. This accommodates
+StartOS networking restrictions without delegating DNSSEC validation
+to the remote resolver.
+
+The resolver can observe queried DNS names. TLS certificate validation
+is mandatory and there is no plaintext DNS fallback for this transport.
+
+Advanced deployment settings are available through environment variables;
+the current StartOS package does not expose a resolver selector in its UI.
+
+See the upstream documentation for the unsigned-domain compatibility
+option and its security limitations.
+
 ## Android Companion Notifications
 
 BOLT12 Pay can send optional end-to-end encrypted incoming-payment notifications to its signed Android Companion. The feature uses the existing Web UI interface and adds no StartOS interface, port, daemon or dependency. No Google or Firebase service is embedded.
@@ -133,10 +154,10 @@ Two actions.
 
 ### Create UI Password / Reset UI Password
 
-Generates the admin password for the web interface, writes its hash to `config.json`, and shows the password. Named **Create UI Password** until it has run once, **Reset UI Password** after.
+Generates the admin password for the web interface, writes its hash to `config.json`, and shows the password. The action is **Create UI Password** during setup and **Reset UI Password** when a password is already configured.
 
 - **When to run it:** on install (the critical task), and whenever the password is lost.
-- **What it changes:** `ui_password_hash` in `config.json` and `uiPasswordSet` in `store.json`. The application reads the hash on every check. Existing browser sessions and NWC admin unlocks are revoked on their next request without a restart.
+- **What it changes:** Replaces `ui_password_hash` and clears `startos_ui_password_pending` in `config.json`. The application reads the hash on every check. Existing browser sessions and NWC admin unlocks are revoked on their next request without a restart. Existing NWC connections and paired devices are not removed. The action can be retried if the configuration is busy or its result was not received.
 - **Cost:** immediate; runs whether or not the service is running.
 - **Repeat safety:** each run replaces the password — including one set in the web interface — so it asks for confirmation once a password exists.
 - **Output:** the password, masked and copyable.
@@ -158,7 +179,7 @@ Two.
 
 | Task               | Severity   | Raised when                                            | Cleared when                                   |
 | ------------------ | ---------- | ------------------------------------------------------ | ---------------------------------------------- |
-| Create UI Password | `critical` | No real admin password is in place yet                 | The action runs                                |
+| Create UI Password | `critical` | No real admin password is in place yet                 | A real admin password replaces the locked one |
 | Set Primary URL    | `critical` | A previously chosen primary URL is no longer available | The action runs, or the chosen address returns |
 
 Create UI Password is raised on every install, and on an existing install that never set a password; it is not raised where a password already exists.
@@ -210,8 +231,8 @@ volumes:
   main: /data
   startos: not mounted into the container # holds store.json
 file_models:
-  - store.json # on the startos volume: primaryUrl, uiPasswordSet
-  - config.json # on main, including the backed-up backend lifecycle state
+  - store.json # on the startos volume: primaryUrl
+  - config.json # on main, including the backed-up credential and backend lifecycle state
 startos_managed_env_vars:
   - LND_REST_URL # resolved from lnd; omitted until lnd binds
   - LND_GRPC_ADDRESS # resolved from lnd; omitted until lnd binds

@@ -29,7 +29,7 @@ Creating BOLT12 offers also requires:
 
 **Deactivate** stops LND use and LNDK. **Resume** verifies the original node. **Remove** removes the integration and triggers a restart to revoke the mount. Saved wallet ownership, history and public address bindings are preserved.
 
-If you lose the password, run **Reset UI Password** for a new one. Existing browser sessions are signed out. Sign in with the new password and unlock NWC again if you need to manage connections.
+If you lose the password, run **Reset UI Password** for a new one. Existing browser sessions are signed out. Sign in with the new password and unlock NWC again if you need to manage connections. Existing NWC connections and paired devices are not removed. If the reset fails or you do not receive the new password, retry the action.
 
 ## Public access (LNURL & Lightning Address)
 
