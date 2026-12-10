@@ -192,9 +192,9 @@ A user who has never set a primary URL sees no task, because there is nothing to
 
 One check, on the only daemon.
 
-| Check     | Displayed as | Method                 |
-| --------- | ------------ | ---------------------- |
-| `primary` | "Web UI"     | Port 8081 is listening |
+| Check     | Displayed as    | Method                 |
+| --------- | --------------- | ---------------------- |
+| `primary` | "Web Interface" | Port 8081 is listening |
 
 It reports whether the web app is serving, which is not the same as being able to pay: LNDK runs beside the app and is not probed, so a green check with failing BOLT12 operations points at LND or LNDK rather than at the interface. The service logs are where that shows.
 
@@ -251,5 +251,5 @@ tasks:
   - { action: reset-password, severity: critical } # until a real admin password exists
   - { action: set-primary-url, severity: critical } # only when a set URL disappears
 health_checks:
-  - primary # displayed "Web UI"
+  - primary # displayed "Web Interface"
 ```
