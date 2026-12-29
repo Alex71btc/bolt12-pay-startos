@@ -52,6 +52,9 @@ export async function lndBridgeEnv(
  * Map the StartOS primary URL onto the app's native LNURL / BIP353 env vars.
  * Upstream reads these as defaults; the in-app admin config still overrides
  * them. Returns {} when no primary URL is set.
+ *
+ * `BOLT12_PAY_STARTOS_PRIMARY_URL` suggests a base domain in Setup. The app
+ * validates it and ignores anything but a public HTTPS domain on port 443.
  */
 export function lnurlEnv(
   primaryUrl: string | null | undefined,
@@ -69,66 +72,8 @@ export function lnurlEnv(
     LNURL_BASE_DOMAIN: host,
     PUBLIC_LNURL_ADDRESS: `lnurl@${host}`,
     PUBLIC_BIP353_ADDRESS: `bolt12@${host}`,
+    BOLT12_PAY_STARTOS_PRIMARY_URL: url,
   }
-}
-
-// The application performs its own stricter validation (including the PSL).
-// No probing, DNS lookup, or persistent configuration belongs here.
-function eligibleHost(value: string | null | undefined): string | null {
-  if (
-    !value ||
-    !/^https:\/\/[^/?#\s\\%@]+\/?$/i.test(value) ||
-    /:(?:\/)?$/.test(value)
-  )
-    return null
-  try {
-    const origin = new URL(value)
-    const host = origin.hostname.toLowerCase().replace(/\.$/, '')
-    if (
-      origin.protocol !== 'https:' ||
-      origin.port ||
-      !host.includes('.') ||
-      !host
-        .split('.')
-        .every((part) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part)) ||
-      !/^[a-z]/.test(host.split('.').at(-1) || '') ||
-      [
-        'local',
-        'localhost',
-        'internal',
-        'lan',
-        'home',
-        'onion',
-        'test',
-        'invalid',
-        'example',
-        'localdomain',
-        'alt',
-        'arpa',
-      ].includes(host.split('.').at(-1) || '') ||
-      origin.username ||
-      origin.password ||
-      origin.pathname !== '/'
-    )
-      return null
-    return host
-  } catch {
-    return null
-  }
-}
-
-// bestUsable has fallback:false, but can follow a chosen hostname to another
-// scheme/port. Require both the persisted choice and the current offered URL
-// to qualify, and never replace the four existing compatibility variables.
-export function startosPrimaryDomainEnv(
-  selected: string | null | undefined,
-  effective: string | null | undefined,
-): Record<string, string> {
-  const chosen = eligibleHost(selected)
-  const current = eligibleHost(effective)
-  return chosen && current && chosen === current
-    ? { BOLT12_PAY_STARTOS_PRIMARY_URL: `https://${current}` }
-    : {}
 }
 
 type ConfigOperation =

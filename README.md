@@ -81,11 +81,11 @@ Reset replaces the hash with a fresh Argon2id hash and clears the pending marker
 
 ### `store.json`
 
-It records `primaryUrl` — one of this service's own non-local addresses, chosen by the user. `main` reads it reactively through the primary-URL helper's `bestUsable`, so setting it restarts the service with the new value. If the chosen hostname moves to another port, `bestUsable` follows it; if the hostname is no longer one of the interface's addresses, it yields nothing and the four variables below are omitted.
+It records `primaryUrl` — one of this service's own non-local addresses, chosen by the user. `main` reads it reactively through the primary-URL helper's `bestUsable`, so setting it restarts the service with the new value. If the chosen hostname moves to another port, `bestUsable` follows it; if the hostname is no longer one of the interface's addresses, it yields nothing and the variables below are omitted.
 
-**The package retains four compatibility environment variables:** the LNURL base URL, its bare domain, and the LNURL and BIP353 addresses built from that domain. They are **defaults** — the application's own admin settings still override them — so a value set in-app and a value set here can disagree, and the in-app one wins.
+**What the package derives from it is five environment variables**, not one. Four are the LNURL base URL, its bare domain, and the LNURL and BIP353 addresses built from that domain. They are **defaults** — the application's own admin settings still override them — so a value set in-app and a value set here can disagree, and the in-app one wins.
 
-If both the explicitly selected URL and its currently usable URL describe the same public HTTPS hostname with the default port, the package also supplies a base-domain suggestion to Setup. BOLT12 Pay validates the hint independently; it does not overwrite existing configuration, and saving is explicit. Local, onion, IP, malformed and non-default-port origins do not provide this extra hint.
+The fifth, `BOLT12_PAY_STARTOS_PRIMARY_URL`, carries the same URL so that Setup can suggest its domain as the base domain. The application offers the suggestion only for a public HTTPS domain on the default port, and changes no saved setting until the user saves Setup.
 
 A malformed URL yields nothing rather than a broken environment: the derivation parses the value and returns an empty set if it cannot.
 
@@ -114,7 +114,11 @@ BOLT12 Pay exports separate web and relay client interfaces.
 
 The Web UI uses the `main` MultiHost. Once a primary URL is chosen, **Open UI** prefers that address when StartOS considers it reachable from the current session; an onion origin, for example, is used only from a Tor session.
 
-The `relay` MultiHost publishes only the client listener. The separate relay runtime listener stays on loopback. The app controls whether the client listener runs; it starts disabled on a fresh install. The app also owns the NWC client address and its verification, independently of the Web UI's primary URL.
+The `relay` MultiHost publishes only the client listener. The separate relay runtime listener stays on loopback. The app controls whether the client listener runs; it starts disabled on a fresh install. The app also owns the NWC client address and its verification.
+
+The app can also serve the relay on the Web UI's port, at `/relay/ws`, `/zap-receipts` and `/zap-notifications`. It does so while **Relay access** in the app is **Use base domain**: wallets then connect through the Web UI's public HTTPS address, and the `relay` interface needs no address of its own. A relay address saved this way does not follow a later change of the primary URL; the user has to save the new one in Relay Manager. **Private access only** offers no address on StartOS, because the app is not told the `relay` interface's LAN address.
+
+The package sets `PAY_UI_COOKIE_SECURE=true`, so a sign-in to the Web UI does not hold on a plain `http://` LAN address.
 
 LNURL and Lightning Address need a publicly resolvable Web UI address for payment senders outside the local network. [Set Primary URL](#actions) chooses the address BOLT12 Pay advertises for that purpose, not the relay address.
 
@@ -134,10 +138,6 @@ the current StartOS package does not expose a resolver selector in its UI.
 
 See the upstream documentation for the unsigned-domain compatibility
 option and its security limitations.
-
-## Nostr sign-in and encrypted Zap messages
-
-The wrapper enables secure session cookies for the StartOS HTTPS interface. Use a trusted HTTPS address for QR and bunker remote signers. Nostr sign-in is separate from the admin login. For unattended encrypted Zap messages, configure a dedicated NIP-46 signer or personal notification key in Zap notifications; the external signer must be reachable and authorized. No new StartOS interface is required.
 
 ## Android Companion Notifications
 
@@ -175,7 +175,7 @@ Generates the admin password for the web interface, writes its hash to `config.j
 
 Chooses which of this service's non-local addresses to advertise as the LNURL and Lightning Address base. Run it after adding a public domain, and again if that domain changes.
 
-- **What it changes:** `primaryUrl` in the package store, and through it the four compatibility variables and, for an eligible public HTTPS URL, the optional base-domain hint on the next start.
+- **What it changes:** `primaryUrl` in the package store, and through it five environment variables on the next start.
 - **Cost:** if the service is running, it restarts to apply the new value.
 - **Repeat safety:** idempotent; the last choice wins.
 - **Input:** a dropdown of the service's current non-local addresses, with nothing preselected. **If the service has no non-local addresses the dropdown is empty** — that is a missing domain, not a broken action.
@@ -248,7 +248,7 @@ startos_managed_env_vars:
   - LNURL_BASE_DOMAIN
   - PUBLIC_LNURL_ADDRESS
   - PUBLIC_BIP353_ADDRESS
-  - BOLT12_PAY_STARTOS_PRIMARY_URL # optional public HTTPS origin hint
+  - BOLT12_PAY_STARTOS_PRIMARY_URL # base-domain suggestion for Setup
   - BOLT12_PAY_RELAY_NETWORK
   - BOLT12_PAY_RELAY_CLIENT_BIND
   - BOLT12_PAY_RELAY_CLIENT_PORT

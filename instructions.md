@@ -36,7 +36,8 @@ If you lose the password, run **Reset UI Password** for a new one. Existing brow
 LNURL, Lightning Address, and `.well-known` endpoints only resolve when BOLT12 Pay is reachable at a public hostname.
 
 1. Give the **Web UI** a public address — a custom domain on clearnet, or a tunnel (e.g. the Cloudflare Tunnel package) if you can't forward ports.
-2. Run the **Set Primary URL** action and choose that public address. BOLT12 Pay uses it as the base for LNURL and Lightning Address. Pick a clearnet/custom-domain URL — Tor and `.local` addresses won't resolve for external senders. (You can still override the base in the app's admin settings.) A suitable selected public HTTPS URL also suggests the base domain in Setup. Review and save the suggestion explicitly; existing saved domains take priority.
+2. Run the **Set Primary URL** action and choose that public address. BOLT12 Pay uses it as the base for LNURL and Lightning Address. Pick a clearnet/custom-domain URL — Tor and `.local` addresses won't resolve for external senders. (You can still override the base in the app's admin settings.)
+3. In the **Web UI**, open **Setup**. If you chose a public HTTPS domain on the standard port, Setup suggests it as your **Base domain**. Review it and select **Save setup**. If you already saved a different base domain, it stays unless you select **Use StartOS domain** before saving.
 
 For Tor or LAN-only use, BOLT12 offers and BOLT11 still work; only the public LNURL / Lightning Address flows need a public hostname.
 
@@ -61,11 +62,14 @@ The guide includes:
 
 ## Integrated Nostr relay
 
-1. In the **Web UI**, open **More tools → Relay Manager** and enable the integrated relay if you want to use it for Nostr Wallet Connect or Zaps.
-2. For remote wallets, give **Integrated Relay** its own TLS address, for example by targeting that interface with Cloudflare Tunnel. For a dedicated relay address, use **Integrated Relay** rather than **Web UI**. A shared-domain relay is also possible when the Web UI ingress forwards the required WebSocket path; verify the public connection in BOLT12 Pay before using it.
-3. In Relay Manager, save the `wss://` address under **Public integrated relay address**, run **Check public connection**, and select **Use public address for new NWC connections**. Check again after a restart or address change before creating a new public connection.
+To use the integrated relay for Nostr Wallet Connect or Zaps, open **More tools → Relay Manager** in the **Web UI** and choose how wallets reach it under **Relay access**:
 
-For LAN use, set **Local client address** to a `ws://` URL with the private IPv4 address and port of **Integrated Relay**. See the [upstream relay guide](https://github.com/Alex71btc/lndk-pay/blob/main/README.md#integrated-nostr-relay-khatru) for Zap delivery.
+- **Use base domain** — wallets connect through the Web UI's public HTTPS address, so there is nothing more to publish. This needs a public domain on the standard port, set as your primary URL or saved in Setup.
+- **Use custom relay address** — the relay gets an address of its own. Give **Integrated Relay** a public domain, for example by targeting that interface with Cloudflare Tunnel, and enter its `wss://` address under **Public integrated relay address**. For LAN-only use, enter the interface's LAN `wss://` address instead; the wallet's device must trust your server's Root CA.
+
+Then select **Save**. BOLT12 Pay starts the relay if it is off and checks the connection from your browser. Once it shows **Relay verified**, you can create wallet connections that use it. After a restart, open Relay Manager before you create another one, so it can repeat the check. Existing connections keep working without it.
+
+See the [upstream relay guide](https://github.com/Alex71btc/lndk-pay/blob/main/README.md#integrated-nostr-relay-khatru) for Zap delivery.
 
 ## Android payment notifications
 
@@ -91,4 +95,8 @@ The Web UI is the application itself — create offers, generate payment pages, 
 
 Public Alias pages do not create BOLT11 invoices when someone opens or refreshes them. A visitor can generate one optional fallback invoice only if an older wallet needs it.
 
-Use **Sign in with Nostr** in either manager to connect a browser extension, QR remote signer or bunker link over trusted HTTPS. This does not replace the admin login. In **Zap notifications**, choose a personal notification key or connect a separate NIP-46 signer for unattended encrypted messages. A reachable, appropriately authorized external signer can replace the personal notification key; the independent local app signer is retained. BOLT12 Pay encrypts locally stored notification credentials and the private app signer. Fresh installations use a local application key. Existing LND-encrypted installations keep their keys and migrate to local encryption during verified LND deactivation or removal.
+**Sign in with Nostr**, in the Wallet Manager or the Lightning Address Manager, connects a browser extension or a remote signer so you can publish your addresses on Nostr. It does not replace the admin login. To pair a remote signer by QR code or bunker link, open the Web UI at an `https://` address.
+
+Under **Zap Notifications**, choose what signs the optional encrypted messages about incoming Zaps: the app's own signer, a personal key stored on your server, or an external NIP-46 signer that keeps your key off it. An external signer has to stay online and authorized for messages to be sent.
+
+BOLT12 Pay encrypts the notification key and app signer it stores. Fresh installations use a local application key. Existing LND-encrypted installations keep their keys and migrate to local encryption during verified LND deactivation or removal.
