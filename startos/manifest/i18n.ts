@@ -1,14 +1,9 @@
 export const short = {
-  en_US:
-    'Lightning addresses (BOLT12/BIP353/LNURL), wallet, NIP-05, Zaps, NWC, Phoenixd, BOLT12 for LND, Relay',
-  de_DE:
-    'Lightning-Adressen (BOLT12/BIP353/LNURL), Wallet, NIP-05, Zaps, NWC, Phoenixd, BOLT12 für LND, Relay',
-  es_ES:
-    'Direcciones Lightning (BOLT12/BIP353/LNURL), cartera, NIP-05, Zaps, NWC, Phoenixd, BOLT12 para LND, Relay',
-  fr_FR:
-    'Adresses Lightning (BOLT12/BIP353/LNURL), portefeuille, NIP-05, Zaps, NWC, Phoenixd, BOLT12 pour LND, Relay',
-  pl_PL:
-    'Adresy Lightning (BOLT12/BIP353/LNURL), portfel, NIP-05, Zaps, NWC, Phoenixd, BOLT12 dla LND, Relay',
+  en_US: 'Lightning addresses, wallet, Nostr, NWC, AMP, relay',
+  de_DE: 'Lightning-Adressen, Wallet, Nostr, NWC, AMP, Relay',
+  es_ES: 'Direcciones Lightning, cartera, Nostr, NWC, AMP, relay',
+  fr_FR: 'Adresses Lightning, portefeuille, Nostr, NWC, AMP, relais',
+  pl_PL: 'Adresy Lightning, portfel, Nostr, NWC, AMP, relay',
 }
 
 export const long = {

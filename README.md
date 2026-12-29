@@ -83,7 +83,9 @@ Reset replaces the hash with a fresh Argon2id hash and clears the pending marker
 
 It records `primaryUrl` — one of this service's own non-local addresses, chosen by the user. `main` reads it reactively through the primary-URL helper's `bestUsable`, so setting it restarts the service with the new value. If the chosen hostname moves to another port, `bestUsable` follows it; if the hostname is no longer one of the interface's addresses, it yields nothing and the four variables below are omitted.
 
-**What the package derives from it is four environment variables**, not one: the LNURL base URL, its bare domain, and the LNURL and BIP353 addresses built from that domain. They are **defaults** — the application's own admin settings still override them — so a value set in-app and a value set here can disagree, and the in-app one wins.
+**The package retains four compatibility environment variables:** the LNURL base URL, its bare domain, and the LNURL and BIP353 addresses built from that domain. They are **defaults** — the application's own admin settings still override them — so a value set in-app and a value set here can disagree, and the in-app one wins.
+
+If both the explicitly selected URL and its currently usable URL describe the same public HTTPS hostname with the default port, the package also supplies a base-domain suggestion to Setup. BOLT12 Pay validates the hint independently; it does not overwrite existing configuration, and saving is explicit. Local, onion, IP, malformed and non-default-port origins do not provide this extra hint.
 
 A malformed URL yields nothing rather than a broken environment: the derivation parses the value and returns an empty set if it cannot.
 
@@ -133,6 +135,10 @@ the current StartOS package does not expose a resolver selector in its UI.
 See the upstream documentation for the unsigned-domain compatibility
 option and its security limitations.
 
+## Nostr sign-in and encrypted Zap messages
+
+The wrapper enables secure session cookies for the StartOS HTTPS interface. Use a trusted HTTPS address for QR and bunker remote signers. Nostr sign-in is separate from the admin login. For unattended encrypted Zap messages, configure a dedicated NIP-46 signer or personal notification key in Zap notifications; the external signer must be reachable and authorized. No new StartOS interface is required.
+
 ## Android Companion Notifications
 
 BOLT12 Pay can send optional end-to-end encrypted incoming-payment notifications to its signed Android Companion. The feature uses the existing Web UI interface and adds no StartOS interface, port, daemon or dependency. No Google or Firebase service is embedded.
@@ -169,7 +175,7 @@ Generates the admin password for the web interface, writes its hash to `config.j
 
 Chooses which of this service's non-local addresses to advertise as the LNURL and Lightning Address base. Run it after adding a public domain, and again if that domain changes.
 
-- **What it changes:** `primaryUrl` in the package store, and through it four environment variables on the next start.
+- **What it changes:** `primaryUrl` in the package store, and through it the four compatibility variables and, for an eligible public HTTPS URL, the optional base-domain hint on the next start.
 - **Cost:** if the service is running, it restarts to apply the new value.
 - **Repeat safety:** idempotent; the last choice wins.
 - **Input:** a dropdown of the service's current non-local addresses, with nothing preselected. **If the service has no non-local addresses the dropdown is empty** — that is a missing domain, not a broken action.
@@ -242,6 +248,7 @@ startos_managed_env_vars:
   - LNURL_BASE_DOMAIN
   - PUBLIC_LNURL_ADDRESS
   - PUBLIC_BIP353_ADDRESS
+  - BOLT12_PAY_STARTOS_PRIMARY_URL # optional public HTTPS origin hint
   - BOLT12_PAY_RELAY_NETWORK
   - BOLT12_PAY_RELAY_CLIENT_BIND
   - BOLT12_PAY_RELAY_CLIENT_PORT

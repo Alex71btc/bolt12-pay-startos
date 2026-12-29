@@ -72,6 +72,65 @@ export function lnurlEnv(
   }
 }
 
+// The application performs its own stricter validation (including the PSL).
+// No probing, DNS lookup, or persistent configuration belongs here.
+function eligibleHost(value: string | null | undefined): string | null {
+  if (
+    !value ||
+    !/^https:\/\/[^/?#\s\\%@]+\/?$/i.test(value) ||
+    /:(?:\/)?$/.test(value)
+  )
+    return null
+  try {
+    const origin = new URL(value)
+    const host = origin.hostname.toLowerCase().replace(/\.$/, '')
+    if (
+      origin.protocol !== 'https:' ||
+      origin.port ||
+      !host.includes('.') ||
+      !host
+        .split('.')
+        .every((part) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part)) ||
+      !/^[a-z]/.test(host.split('.').at(-1) || '') ||
+      [
+        'local',
+        'localhost',
+        'internal',
+        'lan',
+        'home',
+        'onion',
+        'test',
+        'invalid',
+        'example',
+        'localdomain',
+        'alt',
+        'arpa',
+      ].includes(host.split('.').at(-1) || '') ||
+      origin.username ||
+      origin.password ||
+      origin.pathname !== '/'
+    )
+      return null
+    return host
+  } catch {
+    return null
+  }
+}
+
+// bestUsable has fallback:false, but can follow a chosen hostname to another
+// scheme/port. Require both the persisted choice and the current offered URL
+// to qualify, and never replace the four existing compatibility variables.
+export function startosPrimaryDomainEnv(
+  selected: string | null | undefined,
+  effective: string | null | undefined,
+): Record<string, string> {
+  const chosen = eligibleHost(selected)
+  const current = eligibleHost(effective)
+  return chosen && current && chosen === current
+    ? { BOLT12_PAY_STARTOS_PRIMARY_URL: `https://${current}` }
+    : {}
+}
+
 type ConfigOperation =
   | { command: 'ensure' | 'mark-legacy-pending' }
   | { command: 'reset'; password: string }

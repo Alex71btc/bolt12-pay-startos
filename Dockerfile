@@ -1,4 +1,4 @@
-FROM alex71btc/bolt12-pay:0.4.5.1@sha256:1e2810c8951b25f24fa0f9e1211d294789df7578a3c977cb84ce7ee56d7b01b9
+FROM alex71btc/bolt12-pay:0.4.6@sha256:178e5c71d3f8c535d13bcdd5aa53db82636dba9a77664ccba790703f9ada9eca
 
 COPY --chmod=755 assets/docker_entrypoint.sh /usr/local/bin/docker_entrypoint.sh
 COPY --chmod=755 assets/start.sh /usr/local/bin/start.sh

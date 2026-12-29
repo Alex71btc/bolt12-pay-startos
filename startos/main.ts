@@ -3,7 +3,14 @@ import { lndVersionRange } from './dependencies'
 import { sdk } from './sdk'
 import { i18n } from './i18n'
 import { primaryUrl } from './primaryUrl'
-import { lndBridgeEnv, lnurlEnv, relayPort, uiPort } from './utils'
+import { storeJson } from './fileModels/store.json'
+import {
+  lndBridgeEnv,
+  lnurlEnv,
+  relayPort,
+  startosPrimaryDomainEnv,
+  uiPort,
+} from './utils'
 import { lndAccessRequested } from './fileModels/config.json'
 
 const compatibleLnd = VersionRange.parse(lndVersionRange)
@@ -14,6 +21,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
   // Feed the user-selected primary URL to the app as its native LNURL/BIP353
   // env defaults. Re-runs main when the "Set Primary URL" action changes it.
   const url = await primaryUrl.bestUsable(effects).const()
+  const selectedUrl = await storeJson.read((s) => s.primaryUrl).const(effects)
 
   // LND's `lnd.startos` DNS name is gone in 2.0; resolve its REST + gRPC over
   // the LXC bridge and hand them to start.sh. Re-runs main if either moves.
@@ -61,6 +69,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       env: {
         ...lndEnv,
         ...lnurlEnv(url),
+        ...startosPrimaryDomainEnv(selectedUrl, url),
         BOLT12_PAY_RELAY_NETWORK: '1',
         BOLT12_PAY_RELAY_CLIENT_BIND: '0.0.0.0',
         BOLT12_PAY_RELAY_CLIENT_PORT: String(relayPort),
